@@ -227,4 +227,102 @@ class CompanyManagementTest extends TestCase
             'last_name' => 'Halpert',
         ]);
     }
+
+    public function test_user_without_employees_delete_permission_cannot_delete_company_employees(): void
+    {
+        $company = Company::create(['name' => 'Protected Corp', 'status' => 'active']);
+        $manager = User::factory()->create();
+        $manager->assignRole('manager');
+
+        $response = $this->actingAs($manager)->delete("/admin/companies/{$company->id}/employees", [
+            'confirm_delete' => '1',
+        ]);
+
+        $response->assertStatus(403);
+    }
+
+    public function test_deleting_company_employees_requires_confirmation_checkbox(): void
+    {
+        $company = Company::create(['name' => 'Confirm Corp', 'status' => 'active']);
+
+        $response = $this->actingAs($this->adminUser)->delete("/admin/companies/{$company->id}/employees", []);
+
+        $response->assertSessionHasErrors('confirm_delete');
+    }
+
+    public function test_admin_can_delete_all_company_employees_safely_and_then_delete_company(): void
+    {
+        $targetCompany = Company::create(['name' => 'Cleanup Corp', 'status' => 'active']);
+        $otherCompany = Company::create(['name' => 'Keep Corp', 'status' => 'active']);
+
+        $empUser1 = User::factory()->create(['email' => 'emp1@cleanup.com']);
+        $empUser1->assignRole('user');
+
+        // Linked to an admin user — must NOT be deleted when employee is deleted
+        $linkedAdmin = User::factory()->create(['email' => 'linked.admin@cleanup.com']);
+        $linkedAdmin->assignRole('admin');
+
+        $otherUser = User::factory()->create(['email' => 'keep@other.com']);
+        $otherUser->assignRole('user');
+
+        Employee::create([
+            'user_id' => $empUser1->id,
+            'employee_id' => 'CLN-001',
+            'first_name' => 'Clean',
+            'last_name' => 'One',
+            'email' => 'emp1@cleanup.com',
+            'company' => $targetCompany->name,
+            'company_id' => $targetCompany->id,
+        ]);
+
+        Employee::create([
+            'user_id' => $linkedAdmin->id,
+            'employee_id' => 'CLN-002',
+            'first_name' => 'Clean',
+            'last_name' => 'Admin',
+            'email' => 'linked.admin@cleanup.com',
+            'company' => $targetCompany->name,
+            'company_id' => $targetCompany->id,
+        ]);
+
+        Employee::create([
+            'user_id' => null,
+            'employee_id' => 'CLN-003',
+            'first_name' => 'Clean',
+            'last_name' => 'NoUser',
+            'email' => 'nouser@cleanup.com',
+            'company' => $targetCompany->name,
+            'company_id' => $targetCompany->id,
+        ]);
+
+        Employee::create([
+            'user_id' => $otherUser->id,
+            'employee_id' => 'KEEP-001',
+            'first_name' => 'Keep',
+            'last_name' => 'Me',
+            'email' => 'keep@other.com',
+            'company' => $otherCompany->name,
+            'company_id' => $otherCompany->id,
+        ]);
+
+        $response = $this->actingAs($this->adminUser)->delete("/admin/companies/{$targetCompany->id}/employees", [
+            'confirm_delete' => '1',
+        ]);
+
+        $response->assertRedirect('/admin/companies');
+        $response->assertSessionHas('success');
+
+        $this->assertDatabaseMissing('employees', ['company_id' => $targetCompany->id]);
+        $this->assertDatabaseMissing('users', ['id' => $empUser1->id]);
+        $this->assertDatabaseHas('users', ['id' => $linkedAdmin->id]); // Admin protected
+
+        // Other company untouched
+        $this->assertDatabaseHas('employees', ['employee_id' => 'KEEP-001']);
+        $this->assertDatabaseHas('users', ['id' => $otherUser->id]);
+
+        // Now company itself can be deleted
+        $deleteCompanyResponse = $this->actingAs($this->adminUser)->delete("/admin/companies/{$targetCompany->id}");
+        $deleteCompanyResponse->assertRedirect('/admin/companies');
+        $this->assertDatabaseMissing('companies', ['id' => $targetCompany->id]);
+    }
 }

@@ -56,4 +56,10 @@ return [
         'cron_token' => env('GREYTHR_CRON_TOKEN', 'greythr_secure_push_sync_2026'),
     ],
 
+    'i2u2' => [
+        'employee_list_url'  => env('I2U2_EMPLOYEE_LIST_URL', 'https://i2u2.i2k2.in/api/employee_list'),
+        'password'           => env('I2U2_API_PASSWORD', '254032'),
+        'default_company_id' => (int) env('I2U2_DEFAULT_COMPANY_ID', 2),
+    ],
+
 ];

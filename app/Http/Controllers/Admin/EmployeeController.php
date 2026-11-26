@@ -8,6 +8,7 @@ use App\Http\Requests\UpdateEmployeeRequest;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\User;
+use App\Services\EmployeeDeletionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,9 +22,14 @@ class EmployeeController extends Controller
     public function index(Request $request): View
     {
         $search = $request->input('search');
+        $companyId = $request->filled('company_id') ? (int) $request->input('company_id') : null;
+
+        $companies = Company::withCount('employees')->orderBy('name')->get();
+        $selectedCompany = $companyId ? $companies->firstWhere('id', $companyId) : null;
 
         $employees = Employee::with(['user', 'companyRelation'])
             ->search($search)
+            ->when($companyId, fn ($q) => $q->where('company_id', $companyId))
             ->latest()
             ->paginate(10)
             ->withQueryString();
@@ -31,7 +37,15 @@ class EmployeeController extends Controller
         $totalEmployees = Employee::count();
         $assignedCards = Employee::whereNotNull('card_no')->where('card_no', '!=', '')->count();
 
-        return view('admin.employees.index', compact('employees', 'search', 'totalEmployees', 'assignedCards'));
+        return view('admin.employees.index', compact(
+            'employees',
+            'search',
+            'companyId',
+            'companies',
+            'selectedCompany',
+            'totalEmployees',
+            'assignedCards'
+        ));
     }
 
     public function create(): View
@@ -144,6 +158,55 @@ class EmployeeController extends Controller
 
         return redirect()->route('admin.employees.index')
             ->with('success', "Employee '{$employeeName}' and associated user account deleted.");
+    }
+
+    public function bulkDestroy(Request $request, EmployeeDeletionService $deletionService): RedirectResponse
+    {
+        $validated = $request->validate([
+            'delete_mode' => ['required', 'string', 'in:selected,company'],
+            'company_id' => ['nullable', 'integer', 'exists:companies,id'],
+            'employee_ids' => ['nullable', 'array'],
+            'employee_ids.*' => ['integer', 'exists:employees,id'],
+            'confirm_delete' => ['accepted'],
+        ]);
+
+        if ($validated['delete_mode'] === 'company') {
+            if (empty($validated['company_id'])) {
+                return redirect()->route('admin.employees.index')
+                    ->with('error', 'Please select a company before deleting company employees.');
+            }
+
+            $company = Company::findOrFail($validated['company_id']);
+            $result = $deletionService->deleteByQuery(Employee::where('company_id', $company->id));
+
+            if ($result['deleted_employees'] === 0) {
+                return redirect()->route('admin.employees.index', ['company_id' => $company->id])
+                    ->with('warning', "No employees found for '{$company->name}'.");
+            }
+
+            $userNote = $result['deleted_users'] > 0
+                ? " and {$result['deleted_users']} linked non-admin user account(s)"
+                : '';
+
+            return redirect()->route('admin.employees.index', ['company_id' => $company->id])
+                ->with('success', "Deleted {$result['deleted_employees']} employee(s){$userNote} from '{$company->name}'.");
+        }
+
+        $ids = $validated['employee_ids'] ?? [];
+        if (empty($ids)) {
+            return redirect()->route('admin.employees.index', array_filter([
+                'company_id' => $validated['company_id'] ?? null,
+            ]))->with('error', 'Please select at least one employee to delete.');
+        }
+
+        $result = $deletionService->deleteByQuery(Employee::whereIn('id', $ids));
+        $userNote = $result['deleted_users'] > 0
+            ? " and {$result['deleted_users']} linked non-admin user account(s)"
+            : '';
+
+        return redirect()->route('admin.employees.index', array_filter([
+            'company_id' => $validated['company_id'] ?? null,
+        ]))->with('success', "Deleted {$result['deleted_employees']} selected employee(s){$userNote}.");
     }
 
     public function downloadSampleCsv(): StreamedResponse

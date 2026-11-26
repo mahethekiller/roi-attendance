@@ -9,6 +9,7 @@ Route::get('/', function () {
 
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\EmployeeController;
+use App\Http\Controllers\Admin\EmployeeSyncController;
 use App\Http\Controllers\Admin\AttendanceController;
 use App\Http\Controllers\Admin\SyncLogController;
 use App\Http\Controllers\Admin\ApiTokenController;
@@ -36,17 +37,21 @@ Route::middleware(['auth', 'verified'])->prefix('admin')->name('admin.')->group(
     Route::post('/companies', [CompanyController::class, 'store'])->middleware('permission:companies.create')->name('companies.store');
     Route::get('/companies/{company}/edit', [CompanyController::class, 'edit'])->middleware('permission:companies.edit')->name('companies.edit');
     Route::match(['put', 'patch'], '/companies/{company}', [CompanyController::class, 'update'])->middleware('permission:companies.edit')->name('companies.update');
+    Route::delete('/companies/{company}/employees', [CompanyController::class, 'destroyEmployees'])->middleware('permission:employees.delete')->name('companies.employees.destroy');
     Route::delete('/companies/{company}', [CompanyController::class, 'destroy'])->middleware('permission:companies.delete')->name('companies.destroy');
 
     // Employees
     Route::middleware('permission:employees.import')->group(function () {
         Route::get('/employees/sample-csv', [EmployeeController::class, 'downloadSampleCsv'])->name('employees.sample-csv');
         Route::post('/employees/import', [EmployeeController::class, 'importCsv'])->name('employees.import');
+        Route::get('/employees/sync', [EmployeeSyncController::class, 'index'])->name('employees.sync');
+        Route::post('/employees/sync', [EmployeeSyncController::class, 'sync'])->name('employees.sync.store');
     });
 
     Route::get('/employees', [EmployeeController::class, 'index'])->middleware('permission:employees.view')->name('employees.index');
     Route::get('/employees/create', [EmployeeController::class, 'create'])->middleware('permission:employees.create')->name('employees.create');
     Route::post('/employees', [EmployeeController::class, 'store'])->middleware('permission:employees.create')->name('employees.store');
+    Route::delete('/employees/bulk-destroy', [EmployeeController::class, 'bulkDestroy'])->middleware('permission:employees.delete')->name('employees.bulk-destroy');
     Route::get('/employees/{employee}', [EmployeeController::class, 'show'])->middleware('permission:employees.view')->name('employees.show');
     Route::get('/employees/{employee}/edit', [EmployeeController::class, 'edit'])->middleware('permission:employees.edit')->name('employees.edit');
     Route::match(['put', 'patch'], '/employees/{employee}', [EmployeeController::class, 'update'])->middleware('permission:employees.edit')->name('employees.update');

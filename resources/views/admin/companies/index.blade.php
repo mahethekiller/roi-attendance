@@ -23,6 +23,13 @@
         </div>
     @endif
 
+    @if(session('warning'))
+        <div class="alert alert-warning shadow-xs mb-6" role="alert">
+            <i data-lucide="alert-triangle" class="w-5 h-5 shrink-0"></i>
+            <span>{{ session('warning') }}</span>
+        </div>
+    @endif
+
     @if(session('error'))
         <div class="alert alert-error shadow-xs mb-6" role="alert">
             <i data-lucide="alert-circle" class="w-5 h-5 shrink-0"></i>
@@ -115,7 +122,7 @@
                         <th>Status</th>
                         <th>Employees</th>
                         <th>Description</th>
-                        <x-authorized :permission="['companies.edit', 'companies.delete']">
+                        <x-authorized :permission="['companies.edit', 'companies.delete', 'employees.delete']">
                             <th class="text-right">Actions</th>
                         </x-authorized>
                     </tr>
@@ -155,7 +162,7 @@
                                 @endif
                             </td>
                             <td>
-                                <a href="{{ route('admin.employees.index', ['search' => $company->name]) }}" class="badge badge-info badge-soft hover:badge-outline gap-1 font-mono transition-all" title="View employees of this company">
+                                <a href="{{ route('admin.employees.index', ['company_id' => $company->id]) }}" class="badge badge-info badge-soft hover:badge-outline gap-1 font-mono transition-all" title="View employees of this company">
                                     <i data-lucide="users" class="w-3 h-3"></i>
                                     {{ $company->employees_count }}
                                 </a>
@@ -163,7 +170,7 @@
                             <td class="text-sm text-base-content/70 max-w-xs truncate" title="{{ $company->description }}">
                                 {{ $company->description ?: '—' }}
                             </td>
-                            <x-authorized :permission="['companies.edit', 'companies.delete']">
+                            <x-authorized :permission="['companies.edit', 'companies.delete', 'employees.delete']">
                                 <td class="text-right">
                                     <div class="flex items-center justify-end gap-1">
                                         @can('companies.edit')
@@ -173,10 +180,22 @@
                                             </a>
                                         @endcan
 
+                                        @can('employees.delete')
+                                            @if($company->employees_count > 0)
+                                                <button type="button"
+                                                        onclick="openDeleteEmployeesModal('{{ $company->id }}', '{{ addslashes($company->name) }}', {{ $company->employees_count }})"
+                                                        class="btn btn-ghost btn-xs text-warning gap-1"
+                                                        title="Delete Company Employees">
+                                                    <i data-lucide="user-x" class="w-3.5 h-3.5"></i>
+                                                    <span class="hidden sm:inline">Delete Employees</span>
+                                                </button>
+                                            @endif
+                                        @endcan
+
                                         @can('companies.delete')
-                                            <button type="button" 
-                                                    onclick="openDeleteModal('{{ $company->id }}', '{{ addslashes($company->name) }}', {{ $company->employees_count }})" 
-                                                    class="btn btn-ghost btn-xs text-error gap-1" 
+                                            <button type="button"
+                                                    onclick="openDeleteModal('{{ $company->id }}', '{{ addslashes($company->name) }}', {{ $company->employees_count }})"
+                                                    class="btn btn-ghost btn-xs text-error gap-1"
                                                     title="Delete Company">
                                                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                                                 <span class="hidden sm:inline">Delete</span>
@@ -267,4 +286,75 @@
             modal.showModal();
         }
     </script>
+
+    @can('employees.delete')
+        <!-- Delete Company Employees Confirmation Modal -->
+        <dialog id="delete_company_employees_modal" class="modal modal-bottom sm:modal-middle">
+            <div class="modal-box bg-base-100 border border-base-200">
+                <h3 class="font-bold text-lg text-error flex items-center gap-2">
+                    <i data-lucide="user-x" class="w-5 h-5"></i>
+                    Delete Company Employees
+                </h3>
+                <p class="py-3 text-sm text-base-content/80">
+                    You are about to permanently delete all <strong id="del_emp_count" class="text-base-content font-mono"></strong> employee(s) assigned to
+                    <strong id="del_emp_company_name" class="text-base-content"></strong>.
+                </p>
+                <div class="alert alert-warning shadow-xs mb-4">
+                    <i data-lucide="alert-triangle" class="w-5 h-5 shrink-0"></i>
+                    <span class="text-xs">
+                        This action removes all employee profiles in this company and any linked non-admin user accounts. Historical attendance logs are preserved.
+                    </span>
+                </div>
+                <form id="delete_company_employees_form" method="POST" action="">
+                    @csrf
+                    @method('DELETE')
+                    <label class="label cursor-pointer justify-start gap-3 p-3 rounded-lg bg-base-200/60 border border-base-200 mb-4">
+                        <input type="checkbox" name="confirm_delete" value="1" id="confirm_delete_company_employees" class="checkbox checkbox-sm checkbox-error" required>
+                        <span class="label-text text-xs text-base-content">
+                            I understand this will permanently delete all employees in this company.
+                        </span>
+                    </label>
+                    <div class="modal-action">
+                        <button type="button" class="btn btn-ghost btn-sm sm:btn-md" onclick="document.getElementById('delete_company_employees_modal').close()">Cancel</button>
+                        <button type="submit" id="confirm_del_emp_btn" class="btn btn-error btn-sm sm:btn-md gap-2" disabled>
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            <span>Delete All Employees</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+            <form method="dialog" class="modal-backdrop">
+                <button>close</button>
+            </form>
+        </dialog>
+
+        <script>
+            (function () {
+                const checkbox = document.getElementById('confirm_delete_company_employees');
+                const submitBtn = document.getElementById('confirm_del_emp_btn');
+                if (checkbox && submitBtn) {
+                    checkbox.addEventListener('change', () => {
+                        submitBtn.disabled = !checkbox.checked;
+                    });
+                }
+            })();
+
+            function openDeleteEmployeesModal(companyId, companyName, employeeCount) {
+                const modal = document.getElementById('delete_company_employees_modal');
+                const form = document.getElementById('delete_company_employees_form');
+                const nameEl = document.getElementById('del_emp_company_name');
+                const countEl = document.getElementById('del_emp_count');
+                const checkbox = document.getElementById('confirm_delete_company_employees');
+                const submitBtn = document.getElementById('confirm_del_emp_btn');
+
+                nameEl.textContent = `"${companyName}"`;
+                countEl.textContent = employeeCount;
+                form.action = `/admin/companies/${companyId}/employees`;
+                if (checkbox) checkbox.checked = false;
+                if (submitBtn) submitBtn.disabled = true;
+
+                modal.showModal();
+            }
+        </script>
+    @endcan
 </x-admin-layout>

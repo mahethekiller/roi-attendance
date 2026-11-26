@@ -7,6 +7,7 @@ use App\Http\Requests\StoreCompanyRequest;
 use App\Http\Requests\UpdateCompanyRequest;
 use App\Models\Company;
 use App\Models\Employee;
+use App\Services\EmployeeDeletionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -114,5 +115,30 @@ class CompanyController extends Controller
 
         return redirect()->route('admin.companies.index')
             ->with('success', "Company '{$companyName}' deleted successfully.");
+    }
+
+    /**
+     * Remove all employees assigned to the specified company.
+     */
+    public function destroyEmployees(Request $request, Company $company, EmployeeDeletionService $deletionService): RedirectResponse
+    {
+        $request->validate([
+            'confirm_delete' => ['accepted'],
+        ]);
+
+        $query = Employee::where('company_id', $company->id);
+        $result = $deletionService->deleteByQuery($query);
+
+        if ($result['deleted_employees'] === 0) {
+            return redirect()->route('admin.companies.index')
+                ->with('warning', "Company '{$company->name}' has no assigned employees to delete.");
+        }
+
+        $userNote = $result['deleted_users'] > 0
+            ? " and {$result['deleted_users']} linked non-admin user account(s)"
+            : '';
+
+        return redirect()->route('admin.companies.index')
+            ->with('success', "Deleted {$result['deleted_employees']} employee(s){$userNote} from '{$company->name}'.");
     }
 }

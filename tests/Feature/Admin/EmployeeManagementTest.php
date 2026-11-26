@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\Company;
 use App\Models\Employee;
 use App\Models\User;
 use Database\Seeders\RoleAndPermissionSeeder;
@@ -127,5 +128,72 @@ class EmployeeManagementTest extends TestCase
         // Verify user accounts were not created
         $this->assertDatabaseMissing('users', ['email' => 'test.userone@example.com']);
         $this->assertDatabaseMissing('users', ['email' => 'test.usertwo@example.com']);
+    }
+
+    public function test_admin_can_filter_employees_by_company_and_bulk_delete_selected(): void
+    {
+        $companyA = Company::create(['name' => 'Alpha Co', 'status' => 'active']);
+        $companyB = Company::create(['name' => 'Beta Co', 'status' => 'active']);
+
+        $empA1 = Employee::create([
+            'user_id' => null,
+            'employee_id' => 'ALP-1',
+            'first_name' => 'Alpha',
+            'last_name' => 'One',
+            'email' => 'a1@alpha.com',
+            'company' => $companyA->name,
+            'company_id' => $companyA->id,
+        ]);
+
+        $empA2 = Employee::create([
+            'user_id' => null,
+            'employee_id' => 'ALP-2',
+            'first_name' => 'Alpha',
+            'last_name' => 'Two',
+            'email' => 'a2@alpha.com',
+            'company' => $companyA->name,
+            'company_id' => $companyA->id,
+        ]);
+
+        $empB1 = Employee::create([
+            'user_id' => null,
+            'employee_id' => 'BET-1',
+            'first_name' => 'Beta',
+            'last_name' => 'One',
+            'email' => 'b1@beta.com',
+            'company' => $companyB->name,
+            'company_id' => $companyB->id,
+        ]);
+
+        $filterResponse = $this->actingAs($this->adminUser)->get("/admin/employees?company_id={$companyA->id}");
+        $filterResponse->assertStatus(200);
+        $filterResponse->assertSee('ALP-1');
+        $filterResponse->assertSee('ALP-2');
+        $filterResponse->assertDontSee('BET-1');
+
+        // Delete only selected employees
+        $bulkResponse = $this->actingAs($this->adminUser)->delete('/admin/employees/bulk-destroy', [
+            'delete_mode' => 'selected',
+            'company_id' => $companyA->id,
+            'employee_ids' => [$empA1->id],
+            'confirm_delete' => '1',
+        ]);
+
+        $bulkResponse->assertRedirect("/admin/employees?company_id={$companyA->id}");
+        $bulkResponse->assertSessionHas('success');
+        $this->assertDatabaseMissing('employees', ['id' => $empA1->id]);
+        $this->assertDatabaseHas('employees', ['id' => $empA2->id]);
+        $this->assertDatabaseHas('employees', ['id' => $empB1->id]);
+
+        // Delete all remaining employees in companyA
+        $companyBulkResponse = $this->actingAs($this->adminUser)->delete('/admin/employees/bulk-destroy', [
+            'delete_mode' => 'company',
+            'company_id' => $companyA->id,
+            'confirm_delete' => '1',
+        ]);
+
+        $companyBulkResponse->assertRedirect("/admin/employees?company_id={$companyA->id}");
+        $this->assertDatabaseMissing('employees', ['id' => $empA2->id]);
+        $this->assertDatabaseHas('employees', ['id' => $empB1->id]);
     }
 }
