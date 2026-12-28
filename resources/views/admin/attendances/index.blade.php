@@ -6,6 +6,12 @@
             <p class="text-sm text-base-content/70 mt-0.5">Biometric punch entries, check-in/out timestamps, and employee status tracking.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+            <x-authorized role="super-admin">
+                <a href="{{ route('admin.attendances.manual.create', ['date' => $date]) }}" class="btn btn-outline btn-warning btn-sm sm:btn-md gap-2 shadow-xs">
+                    <i data-lucide="calendar-plus" class="w-4 h-4"></i>
+                    <span>Manual Entry</span>
+                </a>
+            </x-authorized>
             <x-authorized permission="sync-logs.view">
                 <a href="{{ route('admin.sync-logs.index') }}" class="btn btn-outline btn-sm sm:btn-md gap-2 shadow-xs">
                     <i data-lucide="history" class="w-4 h-4"></i>

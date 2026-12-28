@@ -132,7 +132,8 @@
                         <x-admin-nav-item route="admin.employees.index" :activePattern="['admin.employees.index', 'admin.employees.create', 'admin.employees.edit', 'admin.employees.show']" icon="contact-2" label="Employee Directory" permission="employees.view" />
                         <x-admin-nav-item route="admin.employees.sync" activePattern="admin.employees.sync*" icon="refresh-cw" label="Sync Employees (API)" permission="employees.import" />
                         <x-admin-nav-item route="admin.companies.index" activePattern="admin.companies.*" icon="building" label="Companies" permission="companies.view" />
-                        <x-admin-nav-item route="admin.attendances.index" activePattern="admin.attendances.*" icon="calendar-check" label="Attendance Logs" permission="attendances.view" />
+                        <x-admin-nav-item route="admin.attendances.index" activePattern="admin.attendances.index" icon="calendar-check" label="Attendance Logs" permission="attendances.view" />
+                        <x-admin-nav-item route="admin.attendances.manual.create" activePattern="admin.attendances.manual.*" icon="calendar-plus" label="Manual Attendance" role="super-admin" badge="SA" badgeColor="warning" />
                         <x-admin-nav-item route="admin.other-attendances.index" activePattern="admin.other-attendances.*" icon="building-2" label="Other Companies" permission="other_attendances.view" />
                         <x-admin-nav-item route="admin.greythr-logs.index" activePattern="admin.greythr-logs.*" icon="cloud-upload" label="greytHR Pushes" permission="greythr_logs.view" />
                         <x-admin-nav-item route="admin.attendance-sync.index" activePattern="admin.attendance-sync.*" icon="clock-4" label="9h Auto-Sync" role="super-admin" badge="9h" badgeColor="warning" />

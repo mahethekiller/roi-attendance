@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\EmployeeController;
 use App\Http\Controllers\Admin\EmployeeSyncController;
 use App\Http\Controllers\Admin\AttendanceController;
+use App\Http\Controllers\Admin\ManualAttendanceController;
 use App\Http\Controllers\Admin\SyncLogController;
 use App\Http\Controllers\Admin\ApiTokenController;
 use App\Http\Controllers\Admin\DashboardController;
@@ -60,6 +61,13 @@ Route::middleware(['auth', 'verified'])->prefix('admin')->name('admin.')->group(
     // Attendances
     Route::get('/attendances', [AttendanceController::class, 'index'])->middleware('permission:attendances.view')->name('attendances.index');
     Route::post('/attendances/sync', [AttendanceController::class, 'sync'])->middleware('permission:attendances.sync')->name('attendances.sync');
+
+    // Manual Attendance Entry (Super Admin Only)
+    Route::middleware('role:super-admin')->prefix('attendances/manual')->name('attendances.manual.')->group(function () {
+        Route::get('/', [ManualAttendanceController::class, 'create'])->name('create');
+        Route::post('/', [ManualAttendanceController::class, 'store'])->name('store');
+        Route::post('/push', [ManualAttendanceController::class, 'pushToServer'])->name('push');
+    });
 
     // Other Companies Attendance
     Route::middleware('permission:other_attendances.view')->group(function () {
